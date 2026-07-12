@@ -38,7 +38,11 @@ export function startWorker() {
       // Unknown job name: don't retry forever.
       throw new Error(`Unknown job name: ${job.name}`);
     },
-    { connection, concurrency: 5 }
+    // The Worker gets its OWN connection (duplicate of the queue's) so its
+    // blocking BRPOPLPUSH-style commands can't delay queue.add() on the shared
+    // connection — a documented BullMQ pitfall. duplicate() inherits
+    // maxRetriesPerRequest: null, which BullMQ requires for workers.
+    { connection: connection.duplicate(), concurrency: 5 }
   );
 
   worker.on('failed', (job, err) => {
