@@ -1,0 +1,24 @@
+{
+  "name": "onboarding-email-sequence",
+  "version": "1.0.0",
+  "description": "Post-payment onboarding email sequence: Stripe webhook -> delayed thank-you + next-steps emails via BullMQ",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "worker": "node src/worker.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bullmq": "^5.34.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "handlebars": "^4.7.8",
+    "ioredis": "^5.4.2",
+    "nodemailer": "^6.9.16",
+    "stripe": "^17.5.0"
+  }
+}

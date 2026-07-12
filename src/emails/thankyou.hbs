@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  </head>
+  <body style="margin:0; padding:0; background:#f5f6f8;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f8;">
+      <tr>
+        <td align="center" style="padding:24px 12px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; background:#ffffff; border-radius:8px; padding:32px; font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; color:#1a1a1a; font-size:16px; line-height:1.6;">
+            <tr>
+              <td>
+                <p>Hi {{firstName}},</p>
+
+                <p>Thank you for your payment, and welcome aboard. We're genuinely pleased to be partnering with you.</p>
+
+                <p>Your onboarding details and a link to schedule our kickoff call are on their way in just a moment.</p>
+
+                <p>In the meantime, if anything comes up, simply reply to this email &mdash; it reaches me directly.</p>
+
+                <p style="margin-top:24px;">
+                  Warm regards,<br />
+                  {{yourName}}<br />
+                  {{yourTitle}}{{#if companyName}}, {{companyName}}{{/if}}
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

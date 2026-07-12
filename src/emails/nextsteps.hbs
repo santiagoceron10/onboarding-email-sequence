@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  </head>
+  <body style="margin:0; padding:0; background:#f5f6f8;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f8;">
+      <tr>
+        <td align="center" style="padding:24px 12px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; background:#ffffff; border-radius:8px; padding:32px; font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; color:#1a1a1a; font-size:16px; line-height:1.6;">
+            <tr>
+              <td>
+                <p>Hi {{firstName}},</p>
+
+                <p>As promised, here's everything you need to get started.</p>
+
+                <ol style="padding-left:20px;">
+                  <li style="margin-bottom:12px;">
+                    <strong>Book your onboarding call:</strong>
+                    <a href="{{calendlyLink}}" style="color:#2563eb;">Book your onboarding call</a>
+                  </li>
+                  <li style="margin-bottom:12px;">
+                    <strong>What to expect:</strong> the call runs about {{callLength}}. Nothing to prepare &mdash; just bring any questions or priorities you'd like to cover.
+                  </li>
+                  <li style="margin-bottom:12px;">
+                    <strong>Need anything before then?</strong> Reply to this email anytime.
+                  </li>
+                </ol>
+
+                <p>We're looking forward to getting started.</p>
+
+                <p style="margin-top:24px;">
+                  Warm regards,<br />
+                  {{yourName}}<br />
+                  {{yourTitle}}{{#if companyName}}, {{companyName}}{{/if}}
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
