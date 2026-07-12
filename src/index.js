@@ -80,10 +80,14 @@ app.post(
     try {
       // Enqueue in the background and respond immediately — never send inline
       // (Stripe times webhooks out at ~10s; our sequence spans minutes).
-      // Deterministic jobIds keyed on dedupeKey make retries idempotent.
-      await enqueueOnboarding({ dedupeKey, name, email });
-      logger.info('webhook.enqueued', { type: event.type, id: event.id, dedupeKey, to: email });
-      return res.status(200).json({ received: true });
+      // A processed-key claim + deterministic jobId make retries idempotent.
+      const result = await enqueueOnboarding({ dedupeKey, name, email });
+      if (result === 'duplicate') {
+        logger.info('webhook.duplicate', { type: event.type, id: event.id, dedupeKey, to: email });
+      } else {
+        logger.info('webhook.enqueued', { type: event.type, id: event.id, dedupeKey, to: email });
+      }
+      return res.status(200).json({ received: true, status: result });
     } catch (err) {
       // Enqueue failed (e.g. Redis down). Return 500 so Stripe retries later.
       logger.error('webhook.enqueue.failed', { id: event.id, dedupeKey, error: err.message });

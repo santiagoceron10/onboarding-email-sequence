@@ -4,6 +4,7 @@ import {
   JOB_EMAIL_1,
   JOB_EMAIL_2,
   connection,
+  enqueueNextSteps,
 } from './queue.js';
 import { sendThankYou, sendNextSteps, verifyTransport } from './mailer.js';
 import { logger } from './logger.js';
@@ -21,6 +22,10 @@ export function startWorker() {
       if (job.name === JOB_EMAIL_1) {
         const messageId = await sendThankYou({ name, email });
         logger.info('email.sent', { email: JOB_EMAIL_1, dedupeKey, to: email, messageId });
+        // Chain Email 2 only after Email 1 has actually sent, so it can never
+        // precede the welcome and is never scheduled if Email 1 keeps failing.
+        await enqueueNextSteps({ dedupeKey, name, email });
+        logger.info('email2.scheduled', { dedupeKey, to: email });
         return { messageId };
       }
 
@@ -33,7 +38,11 @@ export function startWorker() {
       // Unknown job name: don't retry forever.
       throw new Error(`Unknown job name: ${job.name}`);
     },
-    { connection, concurrency: 5 }
+    // The Worker gets its OWN connection (duplicate of the queue's) so its
+    // blocking BRPOPLPUSH-style commands can't delay queue.add() on the shared
+    // connection — a documented BullMQ pitfall. duplicate() inherits
+    // maxRetriesPerRequest: null, which BullMQ requires for workers.
+    { connection: connection.duplicate(), concurrency: 5 }
   );
 
   worker.on('failed', (job, err) => {
