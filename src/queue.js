@@ -25,29 +25,46 @@ const defaultJobOpts = {
 };
 
 /**
- * Enqueue the two delayed onboarding emails for a paid customer.
+ * Enqueue the Email 1 (thank-you) job for a paid customer.
  *
- * Deterministic jobIds derived from `dedupeKey` make a retried/duplicated
- * webhook a no-op: BullMQ ignores an add() for a jobId that already exists.
+ * The jobs are *chained*, not scheduled up front: only Email 1 is enqueued
+ * here, and the worker enqueues Email 2 (see `enqueueNextSteps`) after Email 1
+ * sends successfully. This guarantees ordering — Email 2 can never precede
+ * Email 1 even if Email 1 retries on backoff past the t+4m mark, and Email 2
+ * is never scheduled at all if Email 1 exhausts its retries.
+ *
+ * The deterministic jobId `e1_<dedupeKey>` makes a retried/duplicated webhook a
+ * no-op: BullMQ ignores an add() for a jobId that already exists.
  */
 export async function enqueueOnboarding({ dedupeKey, name, email }) {
   const data = { name, email, dedupeKey };
 
-  const results = await Promise.allSettled([
-    onboardingQueue.add(JOB_EMAIL_1, data, {
-      ...defaultJobOpts,
-      jobId: `e1_${dedupeKey}`,
-      delay: config.delays.email1Ms,
-    }),
-    onboardingQueue.add(JOB_EMAIL_2, data, {
-      ...defaultJobOpts,
-      jobId: `e2_${dedupeKey}`,
-      delay: config.delays.email2Ms,
-    }),
-  ]);
+  await onboardingQueue.add(JOB_EMAIL_1, data, {
+    ...defaultJobOpts,
+    jobId: `e1_${dedupeKey}`,
+    delay: config.delays.email1Ms,
+  });
+}
 
-  const failed = results.find((r) => r.status === 'rejected');
-  if (failed) {
-    throw failed.reason;
-  }
+// Remaining gap between the two emails. Email 2 fires this long AFTER Email 1
+// actually sends, so total elapsed time still lands near DELAY_EMAIL_2_MS from
+// payment on the happy path, while ordering is guaranteed on the sad path.
+const email2FollowUpDelayMs = Math.max(
+  0,
+  config.delays.email2Ms - config.delays.email1Ms
+);
+
+/**
+ * Enqueue the Email 2 (next steps) job. Called by the worker once Email 1 has
+ * sent successfully. Deterministic jobId `e2_<dedupeKey>` keeps this a no-op if
+ * the worker somehow runs the chaining step twice.
+ */
+export async function enqueueNextSteps({ dedupeKey, name, email }) {
+  const data = { name, email, dedupeKey };
+
+  await onboardingQueue.add(JOB_EMAIL_2, data, {
+    ...defaultJobOpts,
+    jobId: `e2_${dedupeKey}`,
+    delay: email2FollowUpDelayMs,
+  });
 }

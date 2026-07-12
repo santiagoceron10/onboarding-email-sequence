@@ -4,6 +4,7 @@ import {
   JOB_EMAIL_1,
   JOB_EMAIL_2,
   connection,
+  enqueueNextSteps,
 } from './queue.js';
 import { sendThankYou, sendNextSteps, verifyTransport } from './mailer.js';
 import { logger } from './logger.js';
@@ -21,6 +22,10 @@ export function startWorker() {
       if (job.name === JOB_EMAIL_1) {
         const messageId = await sendThankYou({ name, email });
         logger.info('email.sent', { email: JOB_EMAIL_1, dedupeKey, to: email, messageId });
+        // Chain Email 2 only after Email 1 has actually sent, so it can never
+        // precede the welcome and is never scheduled if Email 1 keeps failing.
+        await enqueueNextSteps({ dedupeKey, name, email });
+        logger.info('email2.scheduled', { dedupeKey, to: email });
         return { messageId };
       }
 
