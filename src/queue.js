@@ -17,12 +17,44 @@ export const onboardingQueue = new Queue(QUEUE_NAME, { connection });
 
 // Shared job options: retry transient failures (e.g. SMTP hiccup) with backoff,
 // and keep a bounded history for auditing without unbounded Redis growth.
+// Dedup no longer depends on this retention (see the processed-key claim below),
+// so a burst evicting completed jobs can't cause a duplicate send.
 const defaultJobOpts = {
   attempts: 3,
   backoff: { type: 'exponential', delay: 10_000 },
   removeOnComplete: { age: 60 * 60 * 24 * 7, count: 1000 },
   removeOnFail: false,
 };
+
+// How long to remember a processed dedupeKey. Must comfortably exceed Stripe's
+// webhook retry window (up to ~3 days) so a late retry is still recognised as a
+// duplicate. 4 days gives headroom.
+const DEDUP_TTL_SECONDS = 60 * 60 * 24 * 4;
+
+/**
+ * Atomically claim a dedupeKey as "processed" using SET NX EX. Returns true if
+ * this caller won the claim (first delivery), false if it was already claimed
+ * (a Stripe retry / duplicate delivery). Independent of any job's lifetime, so
+ * it holds even after completed jobs are evicted under load.
+ */
+async function claimDedupeKey(dedupeKey) {
+  const res = await connection.set(
+    `onboarded:${dedupeKey}`,
+    '1',
+    'EX',
+    DEDUP_TTL_SECONDS,
+    'NX'
+  );
+  return res === 'OK';
+}
+
+async function releaseDedupeKey(dedupeKey) {
+  try {
+    await connection.del(`onboarded:${dedupeKey}`);
+  } catch {
+    // Best-effort rollback; the jobId dedup and TTL are the safety nets.
+  }
+}
 
 /**
  * Enqueue the Email 1 (thank-you) job for a paid customer.
@@ -33,17 +65,32 @@ const defaultJobOpts = {
  * Email 1 even if Email 1 retries on backoff past the t+4m mark, and Email 2
  * is never scheduled at all if Email 1 exhausts its retries.
  *
- * The deterministic jobId `e1_<dedupeKey>` makes a retried/duplicated webhook a
- * no-op: BullMQ ignores an add() for a jobId that already exists.
+ * Idempotency has two layers: an explicit processed-key claim (SET NX EX,
+ * survives job eviction) plus the deterministic jobId `e1_<dedupeKey>` as a
+ * backstop. Returns 'enqueued' on first delivery or 'duplicate' on a retry.
  */
 export async function enqueueOnboarding({ dedupeKey, name, email }) {
+  const claimed = await claimDedupeKey(dedupeKey);
+  if (!claimed) {
+    return 'duplicate';
+  }
+
   const data = { name, email, dedupeKey };
 
-  await onboardingQueue.add(JOB_EMAIL_1, data, {
-    ...defaultJobOpts,
-    jobId: `e1_${dedupeKey}`,
-    delay: config.delays.email1Ms,
-  });
+  try {
+    await onboardingQueue.add(JOB_EMAIL_1, data, {
+      ...defaultJobOpts,
+      jobId: `e1_${dedupeKey}`,
+      delay: config.delays.email1Ms,
+    });
+  } catch (err) {
+    // Enqueue failed after claiming — release the key so Stripe's retry can
+    // re-process this payment rather than being silently deduped away.
+    await releaseDedupeKey(dedupeKey);
+    throw err;
+  }
+
+  return 'enqueued';
 }
 
 // Remaining gap between the two emails. Email 2 fires this long AFTER Email 1
